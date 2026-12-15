@@ -3,7 +3,11 @@
 What changed in each release of pooch_signin_passwordless, named pooch_passwordless before 0.2.1.
 
 ## Unreleased
-- The README covers using email links with pooch_signin 0.2's `accounts_by_email` setting. No code changes.
+Nothing yet.
+
+## [0.2.2] - 2026-12-15
+- Works with pooch_signin 0.2 as well as 0.1. No code changes.
+- The README covers using email links with pooch_signin 0.2's `accounts_by_email` setting.
 
 ## [0.2.1] - 2026-12-15
 The package is now `kevinkaske/pooch_signin_passwordless`, to match other pooch_signin methods. No code changes: the
@@ -35,6 +39,7 @@ them along with others. This breaks apps that use the 0.1 controller: see
 ## [0.1.0] - 2026-12-15
 The first release, based on the customer sign-in links in [Pouch](https://github.com/kevinkaske/pouch).
 
+[0.2.2]: https://github.com/kevinkaske/pooch_signin_passwordless/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/kevinkaske/pooch_signin_passwordless/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/kevinkaske/pooch_signin_passwordless/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kevinkaske/pooch_signin_passwordless/releases/tag/v0.1.0
