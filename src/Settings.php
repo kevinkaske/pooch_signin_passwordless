@@ -4,13 +4,14 @@ declare(strict_types=1);
 namespace PoochPasswordless;
 
 use InvalidArgumentException;
+use PoochSignin\ReturnPath;
 
 /**
- * Reads $config['passwordless'] and fills in defaults. Every setting is optional.
+ * Reads $config['passwordless'] and fills in defaults. Every setting is optional. Who is signed
+ * in, and where people go before and after, are pooch_signin's settings ($config['signin']).
  *
  *   $config['passwordless'] = array(
- *       'link_minutes'  => 30,
- *       'after_sign_in' => '/account',
+ *       'link_minutes' => 30,
  *   );
  */
 final class Settings
@@ -24,19 +25,23 @@ final class Settings
 		// across every email. 0 for no limit.
 		'links_per_hour' => 3,
 		'links_per_ip_per_hour' => 10,
-		// $_SESSION key that holds the signed-in user's id
-		'session_key' => 'user_id',
-		// Paths in your app, without the folder it's served from
-		'login_path' => '/auth/login',
-		'verify_path' => '/auth/verify',
-		'after_sign_in' => '/',
-		'after_sign_out' => '/',
+		// The page emailed links go to, without the folder your app is served from
+		'verify_path' => '/passwordless/verify',
 	];
+
+	// Settings from 0.1 that pooch_signin has now, under the same names
+	private const MOVED = ['session_key', 'login_path', 'after_sign_in', 'after_sign_out'];
 
 	/** @return array<string,mixed> */
 	public static function fromConfig(array $config): array
 	{
-		$settings = array_merge(self::DEFAULTS, is_array($config['passwordless'] ?? null) ? $config['passwordless'] : []);
+		$given = is_array($config['passwordless'] ?? null) ? $config['passwordless'] : [];
+		// Ignoring these would quietly change who is signed in, or where they're sent
+		$moved = array_intersect(self::MOVED, array_keys($given));
+		if ($moved !== []) {
+			throw new InvalidArgumentException('Move these from $config[\'passwordless\'] to $config[\'signin\']: '.implode(', ', $moved).'.');
+		}
+		$settings = array_merge(self::DEFAULTS, $given);
 		if (!is_string($settings['table']) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,63}$/D', $settings['table'])) {
 			throw new InvalidArgumentException('passwordless table must be a plain table name.');
 		}
@@ -48,13 +53,8 @@ final class Settings
 				throw new InvalidArgumentException("passwordless {$name} must be a whole number, or 0 for no limit.");
 			}
 		}
-		if (!is_string($settings['session_key']) || $settings['session_key'] === '') {
-			throw new InvalidArgumentException('passwordless session_key must be a name.');
-		}
-		foreach (['login_path', 'verify_path', 'after_sign_in', 'after_sign_out'] as $name) {
-			if (ReturnPath::safe($settings[$name], '') === '') {
-				throw new InvalidArgumentException("passwordless {$name} must be a path in your app, such as '/account'.");
-			}
+		if (ReturnPath::safe($settings['verify_path'], '') === '' || strpbrk($settings['verify_path'], '?#') !== false) {
+			throw new InvalidArgumentException("passwordless verify_path must be a path in your app, such as '/passwordless/verify'.");
 		}
 		return $settings;
 	}

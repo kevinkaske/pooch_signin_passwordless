@@ -6,7 +6,6 @@ namespace PoochPasswordless\Tests;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use PoochPasswordless\ReturnPath;
 use PoochPasswordless\Settings;
 
 final class SettingsTest extends TestCase
@@ -29,9 +28,9 @@ final class SettingsTest extends TestCase
 			[['link_minutes' => '30']],
 			[['links_per_hour' => -1]],
 			[['links_per_ip_per_hour' => null]],
-			[['session_key' => '']],
-			[['after_sign_in' => 'https://evil.example']],
-			[['login_path' => '//evil.example']],
+			[['verify_path' => 'https://evil.example']],
+			[['verify_path' => '//evil.example']],
+			[['verify_path' => '/verify?x=1']],
 		];
 	}
 
@@ -42,18 +41,15 @@ final class SettingsTest extends TestCase
 		Settings::fromConfig(['passwordless' => $settings]);
 	}
 
-	public function testReturnPathsStayOnThisSite(): void
+	public function testSettingsTheCoreHasNowSayWhereTheyWent(): void
 	{
-		$_SESSION = [];
-		self::assertSame('/products/x?y=1', ReturnPath::safe('/products/x?y=1'));
-		foreach (['https://evil.example', '//evil.example', '/\\evil.example', "/x\r\nSet-Cookie: a", '', 'x', null, ['/x']] as $bad) {
-			self::assertSame('/home', ReturnPath::safe($bad, '/home'));
+		foreach (['session_key', 'login_path', 'after_sign_in', 'after_sign_out'] as $name) {
+			try {
+				Settings::fromConfig(['passwordless' => [$name => '/x']]);
+				self::fail('expected an exception');
+			} catch (InvalidArgumentException $e) {
+				self::assertStringContainsString("\$config['signin']: {$name}", $e->getMessage());
+			}
 		}
-		ReturnPath::remember('/orders');
-		self::assertSame('/orders', ReturnPath::take());
-		self::assertSame('/', ReturnPath::take(), 'once');
-		ReturnPath::remember('/orders');
-		ReturnPath::remember('//evil.example');
-		self::assertSame('/', ReturnPath::take());
 	}
 }

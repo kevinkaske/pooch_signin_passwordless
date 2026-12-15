@@ -6,23 +6,37 @@ namespace PoochPasswordless\Tests;
 use MysqliDb;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
+use PoochPasswordless\PasswordlessActions;
+use PoochSignin\Identities;
+use PoochSignin\Intent;
+use PoochSignin\Method;
+use PoochSignin\Methods;
 use ReflectionClass;
+use ReflectionMethod;
 
 #[RunTestsInSeparateProcesses] // each starts its own session
 final class ActionsTest extends TestCase
 {
 	private MysqliDb $db;
+	private Identities $identities;
 
 	protected function setUp(): void
 	{
 		global $config;
 		$config = ['address' => 'https://app.example'];
 		$this->db = TestDatabase::create() ?? self::markTestSkipped('MySQL is not available.');
+		$this->identities = new Identities($this->db);
+		Methods::register(new Method('google', 'Google', '/google/start'));
 		session_start(['use_cookies' => 0, 'cache_limiter' => '', 'save_path' => sys_get_temp_dir()]);
+		$this->newBrowser();
+		$_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+	}
+
+	private function newBrowser(): void
+	{
 		$_SESSION = ['pooch_csrf_token' => 'good'];
 		$_GET = [];
 		$_POST = [];
-		$_SERVER['REMOTE_ADDR'] = '10.0.0.1';
 	}
 
 	/** Runs an action as a GET, or as a POST with a CSRF token, and returns where it stopped. */
@@ -43,74 +57,186 @@ final class ActionsTest extends TestCase
 		return new FakeController($this->db, $id);
 	}
 
-	/** Asks for a link and returns its token. */
+	/** Asks for a link and returns its URL. */
 	private function link(string $email): string
 	{
 		$c = $this->controller();
-		self::assertSame('redirect /auth/login?sent=1', $this->visit($c, 'send', ['email' => $email]));
+		self::assertSame('redirect /passwordless/start?sent=1', $this->visit($c, 'send', ['email' => $email]));
 		self::assertCount(1, $c->emails);
-		self::assertStringStartsWith('https://app.example/auth/verify/', $c->emails[0][1]);
-		return basename($c->emails[0][1]);
+		self::assertStringStartsWith('https://app.example/passwordless/verify/', $c->emails[0][1]);
+		return $c->emails[0][1];
+	}
+
+	/** A controller for an emailed link, or for the confirm form on its page. */
+	private function open(string $url): FakeController
+	{
+		$parts = parse_url($url);
+		parse_str($parts['query'] ?? '', $_GET);
+		return $this->controller(basename($parts['path']));
+	}
+
+	private function users(): int
+	{
+		return (int) $this->db->getValue('users', 'COUNT(*)');
+	}
+
+	/** Signs in with another method, as its plugin would. */
+	private function google(string $subject, ?string $email = null): string
+	{
+		$c = $this->controller();
+		try {
+			$c->signinComplete('google', $subject, ['email' => $email, 'email_verified' => $email !== null, 'fresh' => true]);
+		} catch (Stopped $stopped) {
+			return $stopped->getMessage();
+		}
+		self::fail('expected a redirect');
+	}
+
+	public function testItRegistersWithTheCore(): void
+	{
+		$method = Methods::find('passwordless');
+		self::assertSame(['Email link', '/passwordless/start', 'passwordless/_form'], [$method->label, $method->startPath, $method->partial]);
+		self::assertFileExists(dirname(__DIR__).'/setup/views/'.$method->partial.'.php');
 	}
 
 	public function testSigningIn(): void
 	{
-		$_GET['return'] = '/orders/5';
+		$_SESSION['signin_return_to'] = '/orders/5';
 		$c = $this->controller();
-		self::assertNull($this->visit($c, 'login'));
-		self::assertSame(['kept' => 1, 'email' => '', 'sent' => false, 'minutes' => 30], $c->values);
+		self::assertNull($this->visit($c, 'start'));
+		self::assertSame(['kept' => 1, 'email' => '', 'sent' => false, 'adding' => false], $c->values);
 
-		$token = $this->link('Pat@Example.com');
-
-		$page = $this->controller($token);
+		$url = $this->link(' Pat@Example.com');
+		$page = $this->open($url);
 		self::assertNull($this->visit($page, 'verify'));
 		self::assertSame('pat@example.com', $page->values['email']);
-		self::assertSame($token, $page->values['token']);
-		self::assertNull($page->passwordlessUserId(), 'opening the link doesn\'t sign in');
+		self::assertSame(str_replace('/verify/', '/confirm/', $url), $page->values['confirm_url']);
+		self::assertNull($page->signinUserId(), 'opening the link doesn\'t sign in');
 
-		$c = $this->controller($token);
+		$c = $this->open($url);
 		self::assertSame('redirect /orders/5', $this->visit($c, 'confirm', []));
-		self::assertSame(7, $c->passwordlessUserId());
-		self::assertSame([7, 'pat@example.com', 7], $c->signedIn);
+		$pat = $c->signinUserId();
+		self::assertSame($pat, $this->identities->userFor('passwordless', 'pat@example.com'));
+		$profile = ['email' => 'pat@example.com', 'email_verified' => true, 'name' => null, 'fresh' => true];
+		self::assertSame([$pat, 'passwordless', $profile], $c->signedIn);
 		self::assertSame(1, $c->newSessions);
+		self::assertSame('redirect /login', $this->visit($this->controller(), 'start'), 'already signed in');
 
-		$_GET = [];
-		self::assertSame('redirect /account', $this->visit($this->controller(), 'login'), 'already signed in');
+		$this->newBrowser();
+		$c = $this->open($this->link('PAT@example.com'));
+		self::assertSame('redirect /home', $this->visit($c, 'confirm', []));
+		self::assertSame($pat, $c->signinUserId(), 'the same user the second time');
+		self::assertSame(1, $this->users());
 	}
 
 	public function testAUsedLinkDoesntSignIn(): void
 	{
-		$token = $this->link('pat@example.com');
-		$this->visit($this->controller($token), 'confirm', []);
-		unset($_SESSION['user_id']);
-		$page = $this->controller($token);
-		$this->visit($page, 'verify');
+		$url = $this->link('pat@example.com');
+		$this->visit($this->open($url), 'confirm', []);
+		$this->newBrowser();
+		$page = $this->open($url);
+		self::assertNull($this->visit($page, 'verify'));
 		self::assertNull($page->values['email']);
-		self::assertNull($page->values['token']);
-		$c = $this->controller($token);
-		self::assertSame('redirect /auth/login', $this->visit($c, 'confirm', []));
-		self::assertNull($c->passwordlessUserId());
+		self::assertNull($page->values['confirm_url']);
+		$c = $this->open($url);
+		self::assertSame('redirect /login', $this->visit($c, 'confirm', []));
+		self::assertNull($c->signinUserId());
 		self::assertStringContainsString('expired or was already used', (string) getFlash('error'));
 	}
 
-	public function testAUserTheAppRefusesIsntSignedIn(): void
+	public function testAddingItToAnAccount(): void
 	{
-		$c = $this->controller($this->link('stranger@example.com'));
-		self::assertSame('redirect /auth/login', $this->visit($c, 'confirm', []));
-		self::assertNull($c->passwordlessUserId());
-		self::assertSame(0, $c->newSessions);
+		$this->google('g-1');
+		$ana = $this->controller()->signinUserId();
+		Intent::begin('link', 'passwordless', $ana);
+		$c = $this->controller();
+		self::assertNull($this->visit($c, 'start'));
+		self::assertTrue($c->values['adding']);
+		self::assertSame('redirect /passwordless/start', $this->visit($this->controller(), 'send', ['email' => 'typo']), 'still adding after a mistake');
+
+		$c = $this->controller();
+		$this->visit($c, 'send', ['email' => 'ana@example.com']);
+		[, $url, $minutes] = $c->emails[0];
+		self::assertStringEndsWith('?account=1', $url);
+		self::assertContains($minutes, [14, 15], 'no longer than the core waits');
+		$page = $this->open($url);
+		self::assertNull($this->visit($page, 'verify'));
+		self::assertTrue($page->values['adding']);
+		self::assertStringEndsWith('?account=1', $page->values['confirm_url']);
+		self::assertSame('redirect /account', $this->visit($this->open($url), 'confirm', []));
+		self::assertSame($ana, $this->identities->userFor('passwordless', 'ana@example.com'));
+		self::assertSame(1, $this->users());
+	}
+
+	public function testALinkForAddingNeverMakesASecondAccount(): void
+	{
+		$this->google('g-1');
+		$session = $_SESSION;
+		Intent::begin('link', 'passwordless', $this->controller()->signinUserId());
+		$url = $this->link('ana@example.com');
+
+		$_SESSION = $session; // too late: the core has stopped waiting
+		self::assertSame('redirect /login', $this->visit($this->open($url), 'confirm', []));
+		$this->newBrowser();
+		self::assertSame('redirect /login', $this->visit($this->open($url), 'verify'));
+		self::assertSame('redirect /login', $this->visit($this->open($url), 'confirm', []));
+		self::assertNull($this->identities->userFor('passwordless', 'ana@example.com'));
+		self::assertSame(1, $this->users());
+	}
+
+	public function testSomeoneElsesLinkIsntAddedToYourAccount(): void
+	{
+		$plain = $this->link('mallory@example.com');
+		Intent::begin('link', 'passwordless', 99);
+		$forAccount = $this->link('mallory@example.com');
+
+		$this->newBrowser();
+		$this->google('g-1');
+		$ana = $this->controller()->signinUserId();
+		foreach ([$plain, $plain.'?account=1', $forAccount] as $url) {
+			foreach (['verify' => null, 'confirm' => []] as $action => $post) {
+				Intent::begin('link', 'passwordless', $ana);
+				self::assertSame('redirect /account', $this->visit($this->open($url), $action, $post));
+			}
+		}
+		self::assertNull($this->identities->userFor('passwordless', 'mallory@example.com'));
+		self::assertNull(Intent::for('passwordless'));
+		$page = $this->open($plain);
+		self::assertNull($this->visit($page, 'verify'));
+		self::assertSame('mallory@example.com', $page->values['email'], 'not used up');
+	}
+
+	public function testConnectingWithAnExistingAccount(): void
+	{
+		// Someone from before, as the migration leaves them, now tries Google
+		$pat = (int) $this->db->insert('users', ['email' => 'pat@example.com']);
+		$this->db->rawQuery("INSERT INTO signin_identities (user_id, method, subject, email, email_verified, created_at) VALUES (?, 'passwordless', 'pat@example.com', 'pat@example.com', 1, NOW())", [$pat]);
+		self::assertSame('redirect /signin/connect', $this->google('g-pat', 'pat@example.com'));
+		Intent::begin('confirm', 'passwordless', null);
+		$c = $this->open($this->link('pat@example.com'));
+		self::assertSame('redirect /home', $this->visit($c, 'confirm', []));
+		self::assertSame($pat, $c->signinUserId());
+		self::assertSame($pat, $this->identities->userFor('google', 'g-pat'));
+
+		// And the other way: an email link for an address Google has verified
+		$this->newBrowser();
+		$this->google('g-sam', 'sam@example.com');
+		$this->newBrowser();
+		$c = $this->open($this->link('sam@example.com'));
+		self::assertSame('redirect /signin/connect', $this->visit($c, 'confirm', []));
+		self::assertNull($c->signinUserId());
 	}
 
 	public function testMistypedEmailIsShownAgain(): void
 	{
 		$c = $this->controller();
-		self::assertSame('redirect /auth/login', $this->visit($c, 'send', ['email' => 'pat@']));
+		self::assertSame('redirect /passwordless/start', $this->visit($c, 'send', ['email' => 'pat@']));
 		self::assertSame([], $c->emails);
-		$this->visit($c, 'login');
+		$this->visit($c, 'start');
 		self::assertSame('pat@', $c->values['email']);
-		$this->visit($c, 'login');
+		$this->visit($c, 'start');
 		self::assertSame('', $c->values['email']);
-		self::assertSame('redirect /auth/login', $this->visit($c, 'send', ['email' => ['x']]));
+		self::assertSame('redirect /passwordless/start', $this->visit($c, 'send', ['email' => ['x']]));
 	}
 
 	public function testTooManyLinks(): void
@@ -119,58 +245,39 @@ final class ActionsTest extends TestCase
 			$this->link('pat@example.com');
 		}
 		$c = $this->controller();
-		self::assertSame('redirect /auth/login', $this->visit($c, 'send', ['email' => 'pat@example.com']));
+		self::assertSame('redirect /passwordless/start', $this->visit($c, 'send', ['email' => 'pat@example.com']));
 		self::assertSame([], $c->emails);
 	}
 
 	public function testChangesNeedAPostWithTheCsrfToken(): void
 	{
-		$token = $this->link('pat@example.com');
-		foreach (['send', 'confirm', 'logout'] as $action) {
-			$c = $this->controller($token);
+		$url = $this->link('pat@example.com');
+		foreach (['send', 'confirm'] as $action) {
+			$c = $this->open($url);
 			self::assertSame('halt 405', $this->visit($c, $action));
-			self::assertSame('redirect /auth/login', $this->visit($c, $action, ['email' => 'pat@example.com', 'csrf_token' => 'bad']));
+			self::assertSame('redirect /passwordless/start', $this->visit($c, $action, ['email' => 'pat@example.com', 'csrf_token' => 'bad']));
 			self::assertSame([], $c->emails);
-			self::assertNull($c->passwordlessUserId());
+			self::assertNull($c->signinUserId());
 		}
-		self::assertSame('redirect /account', $this->visit($this->controller($token), 'confirm', []), 'the link still works');
+		self::assertSame('redirect /home', $this->visit($this->open($url), 'confirm', []), 'the link still works');
 	}
 
-	public function testSigningOut(): void
+	public function testNothingWorksWhenTheAppDoesntOfferIt(): void
 	{
-		$_SESSION['user_id'] = 7;
-		$_SESSION['other'] = 'x';
-		$c = $this->controller();
-		self::assertSame('redirect /bye', $this->visit($c, 'logout', []));
-		self::assertSame([], $_SESSION);
-		self::assertSame(1, $c->newSessions);
-	}
-
-	public function testRequireSignIn(): void
-	{
-		$_SERVER['REQUEST_URI'] = '/library?x=1';
-		$c = $this->controller();
-		try {
-			$c->requireSignIn();
-			self::fail('expected a redirect');
-		} catch (Stopped $stopped) {
-			self::assertSame('redirect /auth/login', $stopped->getMessage());
+		$url = $this->link('pat@example.com');
+		foreach (['start' => null, 'send' => ['email' => 'pat@example.com'], 'verify' => null, 'confirm' => []] as $action => $post) {
+			$c = $this->open($url);
+			$c->config['signin']['methods'] = ['google'];
+			self::assertSame('halt 404', $this->visit($c, $action, $post));
+			self::assertSame([], $c->emails);
 		}
-		self::assertSame('/library?x=1', $_SESSION['passwordless_return_to']);
-		foreach ([null, '', '0', '-3', 'abc', [1]] as $junk) {
-			$_SESSION['user_id'] = $junk;
-			self::assertNull($c->passwordlessUserId());
-		}
-		$_SESSION['user_id'] = '42';
-		self::assertSame(42, $c->requireSignIn());
-		$c->passwordlessForgetUser();
-		self::assertNull($c->passwordlessUserId());
+		self::assertSame('redirect /home', $this->visit($this->open($url), 'confirm', []), 'the link wasn\'t used up');
 	}
 
 	public function testOnlyTheActionsArePublic(): void
 	{
-		$public = array_map(fn ($m) => $m->getName(), (new ReflectionClass(\PoochPasswordless\PasswordlessActions::class))->getMethods(\ReflectionMethod::IS_PUBLIC));
+		$public = array_map(fn ($m) => $m->getName(), (new ReflectionClass(PasswordlessActions::class))->getMethods(ReflectionMethod::IS_PUBLIC));
 		sort($public);
-		self::assertSame(['confirm', 'login', 'logout', 'send', 'verify'], $public);
+		self::assertSame(['confirm', 'send', 'start', 'verify'], $public);
 	}
 }

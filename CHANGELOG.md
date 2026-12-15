@@ -3,7 +3,26 @@
 What changed in each release of pooch_passwordless.
 
 ## Unreleased
-Nothing yet.
+Email links are now a sign-in method for [pooch_signin](https://github.com/kevinkaske/pooch_signin), so an app can offer
+them along with others. This breaks apps that use the 0.1 controller: see
+[Upgrading](README.md#upgrading-from-01). `Links` hasn't changed, so apps that only use it have nothing to do.
+
+### Added
+- The method registers itself as `passwordless`, with an email form for the sign-in page.
+- Email links can be added to an account, and can confirm one. A link sent for that only works in the browser that asked
+  for it, and no other link can be added to an account.
+- A migration that gives existing users their `passwordless` identity, so they keep their accounts. It lists users whose
+  addresses differ only in capitals or spaces.
+
+### Changed
+- Requires Pooch 1.9.3 and pooch_signin.
+- The pages are `/passwordless/start` and `/passwordless/verify/{token}`, instead of `/auth/login` and `/auth/verify/{token}`.
+- The controller answers 404 when `$config['signin']['methods']` leaves out `passwordless`.
+
+### Removed
+- `SignedIn`, `ReturnPath`, sign-out, `passwordlessUser()` and `passwordlessSignedIn()`: pooch_signin has these.
+- The `session_key`, `login_path`, `after_sign_in` and `after_sign_out` settings, which are now in `$config['signin']`.
+  Leaving one in `$config['passwordless']` is an error that says so.
 
 ## [0.1.0] - 2026-12-15
 The first release, based on the customer sign-in links in [Pouch](https://github.com/kevinkaske/pouch).

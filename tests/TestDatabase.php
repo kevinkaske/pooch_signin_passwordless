@@ -11,9 +11,9 @@ use MysqliDb;
  */
 final class TestDatabase
 {
-	private const NAME = 'pooch_passwordless_test';
+	public const NAME = 'pooch_passwordless_test';
 
-	/** A connection to a database with an empty sign_in_links table, or null without MySQL. */
+	/** A connection to a database with empty sign_in_links, users and signin_identities tables, or null without MySQL. */
 	public static function create(): ?MysqliDb
 	{
 		mysqli_report(MYSQLI_REPORT_OFF);
@@ -39,6 +39,13 @@ final class TestDatabase
 			KEY ip_created (ip_address, created_at),
 			KEY created_at (created_at)
 		) DEFAULT CHARSET=utf8mb4');
+		$db->rawQuery('DROP TABLE IF EXISTS signin_identities');
+		$db->rawQuery('DROP TABLE IF EXISTS users');
+		// No unique index, and compared exactly, so tests can have emails that differ only in case
+		$db->rawQuery('CREATE TABLE users (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, email VARCHAR(254) COLLATE utf8mb4_bin NULL) DEFAULT CHARSET=utf8mb4');
+		$migration = (string) file_get_contents(dirname(__DIR__).'/vendor/kevinkaske/pooch_signin/setup/20260101000000_create_signin_identities.php');
+		preg_match('/CREATE TABLE .*?COLLATE=utf8mb4_unicode_ci/s', $migration, $create);
+		$db->rawQuery($create[0]);
 		return $db;
 	}
 
@@ -48,7 +55,7 @@ final class TestDatabase
 	}
 
 	/** @return array{string,string,string} */
-	private static function login(): array
+	public static function login(): array
 	{
 		return [
 			getenv('POOCH_PASSWORDLESS_TEST_DB_HOST') ?: 'localhost',

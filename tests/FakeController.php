@@ -5,22 +5,21 @@ namespace PoochPasswordless\Tests;
 
 use MysqliDb;
 use PoochPasswordless\PasswordlessActions;
+use PoochSignin\SignedIn;
 
-/** Stands in for an app's AuthController: keeps what it was asked to do instead of exiting. */
+/** Stands in for an app's PasswordlessController: keeps what it was asked to do instead of exiting. */
 final class FakeController
 {
+	use SignedIn;
 	use PasswordlessActions {
-		requireSignIn as public;
-		passwordlessUserId as public;
-		passwordlessForgetUser as public;
+		signinUserId as public;
+		signinComplete as public;
 	}
 
-	public array $config = ['passwordless' => ['after_sign_in' => '/account', 'after_sign_out' => '/bye']];
+	public array $config = ['address' => 'https://app.example', 'signin' => ['after_sign_in' => '/home']];
 	public $values = ['kept' => 1];
 	/** @var list<array{string,string,int}> */
 	public array $emails = [];
-	/** @var array<string,int> */
-	public array $users = ['pat@example.com' => 7];
 	public array $signedIn = [];
 	public int $newSessions = 0;
 
@@ -33,20 +32,19 @@ final class FakeController
 		$this->emails[] = [$email, $url, $minutes];
 	}
 
-	protected function passwordlessUser(string $email): ?int
+	protected function signinCreateUser(array $profile): int
 	{
-		return $this->users[$email] ?? null;
+		return (int) $this->db->insert('users', ['email' => $profile['email']]);
 	}
 
-	protected function passwordlessSignedIn(int $userId, string $email): void
+	protected function signinSignedIn(int $userId, string $method, array $profile): void
 	{
-		$this->signedIn = [$userId, $email, $_SESSION['user_id'] ?? null];
+		$this->signedIn = [$userId, $method, $profile];
 	}
 
-	protected function passwordlessRegenerateSession(): bool
+	protected function signinNewSessionId(): void
 	{
 		$this->newSessions++;
-		return true;
 	}
 
 	public function redirect($url, $allow_external = false)
@@ -57,5 +55,10 @@ final class FakeController
 	public function halt($status, $message = '')
 	{
 		throw new Stopped('halt '.$status);
+	}
+
+	public function notFound()
+	{
+		throw new Stopped('halt 404');
 	}
 }
