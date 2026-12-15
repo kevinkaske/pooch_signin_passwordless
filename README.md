@@ -1,4 +1,7 @@
-# pooch_passwordless
+# pooch_signin_passwordless
+
+> **This was `kevinkaske/pooch_passwordless` until 0.2.1.** Only the package's name changed. To switch:
+> `composer remove kevinkaske/pooch_passwordless`, then `composer require kevinkaske/pooch_signin_passwordless`.
 
 Email link sign-in for [Pooch](https://github.com/kevinkaske/pooch) apps: people enter their email, and a one-time link
 signs them in. It's a sign-in method for [pooch_signin](https://github.com/kevinkaske/pooch_signin), which keeps the
@@ -18,7 +21,7 @@ Coming from 0.1? See [Upgrading](#upgrading-from-01).
 ## Install
 
 ```shell
-composer require kevinkaske/pooch_passwordless
+composer require kevinkaske/pooch_signin_passwordless
 ```
 
 This installs pooch_signin too.
@@ -78,8 +81,8 @@ everyone shares one limit.
 
 ## Upgrading from 0.1
 
-Change the version in your `composer.json` to `^0.2` and run `composer update kevinkaske/pooch_passwordless -W`. If you
-added this repository under `repositories`, remove it: it's on Packagist now.
+In your `composer.json`, replace `kevinkaske/pooch_passwordless` with `"kevinkaske/pooch_signin_passwordless": "^0.2.1"`,
+and remove this repository from `repositories` if you added it. Then run `composer update 'kevinkaske/*' -W`.
 
 `PoochPasswordless\Links` hasn't changed. If that's all you use, with your own controller and accounts, update and
 you're done: skip the rest.

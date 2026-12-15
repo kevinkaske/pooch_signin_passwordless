@@ -1,5 +1,5 @@
 {
-	"name": "kevinkaske/pooch_passwordless",
+	"name": "kevinkaske/pooch_signin_passwordless",
 	"description": "Email link sign-in for Pooch apps, as a pooch_signin method: one-time links, stored hashed, with expiry and request limits.",
 	"license": "MIT",
 	"authors": [
