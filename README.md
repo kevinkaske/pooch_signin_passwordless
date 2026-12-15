@@ -18,7 +18,7 @@ Until it's on Packagist, add the repository first:
 
 ```shell
 composer config repositories.pooch_passwordless vcs https://github.com/kevinkaske/pooch_passwordless
-composer require kevinkaske/pooch_passwordless:dev-main
+composer require kevinkaske/pooch_passwordless
 ```
 
 ## Set up
