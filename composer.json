@@ -9,17 +9,11 @@
 	],
 	"minimum-stability": "dev",
 	"prefer-stable": true,
-	"repositories": [
-		{
-			"type": "path",
-			"url": "../pooch_signin"
-		}
-	],
 	"require": {
 		"php": ">=8.3",
 		"ext-mbstring": "*",
 		"kevinkaske/pooch": "^1.9.3",
-		"kevinkaske/pooch_signin": "^0.1 || dev-main"
+		"kevinkaske/pooch_signin": "^0.1"
 	},
 	"require-dev": {
 		"phpunit/phpunit": "^13.4"

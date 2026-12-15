@@ -17,13 +17,11 @@ Coming from 0.1? See [Upgrading](#upgrading-from-01).
 
 ## Install
 
-Until this and pooch_signin are on Packagist, add both repositories first:
-
 ```shell
-composer config repositories.pooch_signin vcs https://github.com/kevinkaske/pooch_signin
-composer config repositories.pooch_passwordless vcs https://github.com/kevinkaske/pooch_passwordless
-composer require kevinkaske/pooch_signin:dev-main kevinkaske/pooch_passwordless:dev-main
+composer require kevinkaske/pooch_passwordless
 ```
+
+This installs pooch_signin too.
 
 ## Set up
 
@@ -79,6 +77,9 @@ The IP address is `$_SERVER['REMOTE_ADDR']`. Behind a proxy, have your web serve
 everyone shares one limit.
 
 ## Upgrading from 0.1
+
+Change the version in your `composer.json` to `^0.2` and run `composer update kevinkaske/pooch_passwordless -W`. If you
+added this repository under `repositories`, remove it: it's on Packagist now.
 
 `PoochPasswordless\Links` hasn't changed. If that's all you use, with your own controller and accounts, update and
 you're done: skip the rest.
@@ -141,10 +142,7 @@ Call `regenerateSession()` when you sign someone in, if you don't use pooch_sign
 
 ## Development
 
-Until pooch_signin is on Packagist, `composer.json` takes it from a folder next to this one (a path repository):
-
 ```shell
-git clone https://github.com/kevinkaske/pooch_signin ../pooch_signin
 composer install
 composer test
 ```

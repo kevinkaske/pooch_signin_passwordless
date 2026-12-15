@@ -3,6 +3,9 @@
 What changed in each release of pooch_passwordless.
 
 ## Unreleased
+Nothing yet.
+
+## [0.2.0] - 2026-12-15
 Email links are now a sign-in method for [pooch_signin](https://github.com/kevinkaske/pooch_signin), so an app can offer
 them along with others. This breaks apps that use the 0.1 controller: see
 [Upgrading](README.md#upgrading-from-01). `Links` hasn't changed, so apps that only use it have nothing to do.
@@ -27,4 +30,5 @@ them along with others. This breaks apps that use the 0.1 controller: see
 ## [0.1.0] - 2026-12-15
 The first release, based on the customer sign-in links in [Pouch](https://github.com/kevinkaske/pouch).
 
+[0.2.0]: https://github.com/kevinkaske/pooch_passwordless/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kevinkaske/pooch_passwordless/releases/tag/v0.1.0
