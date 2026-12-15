@@ -64,6 +64,25 @@ $email = PoochPasswordless\Links::normalizeEmail($email);
 $identities->link($user_id, 'passwordless', $email, array('email' => $email));
 ```
 
+### With `accounts_by_email`
+
+pooch_signin 0.2 adds the `accounts_by_email` setting, which makes the verified email address the account. Email links
+need no changes for it: opening one always proves the address. A link for an address that an account already has, such as
+from Google, signs straight in to that account, and a new address gets a new account. Read
+[what it trusts](https://github.com/kevinkaske/pooch_signin#one-account-per-address) before turning it on.
+
+If you only let existing users in, also send links to people whose account has the address from another method:
+
+```php
+if($identities->userFor('passwordless', $email) === null && $identities->usersOwningEmail($email) === array()
+	&& !$this->signinNeedsFreshSignIn('passwordless')){
+	return;
+}
+```
+
+When upgrading from 0.1, the migration marks every address in `users.email` as verified. If your app let people change
+that address without proving the new one is theirs, check for that before turning the setting on.
+
 ## Settings
 
 All optional, in `$config['passwordless']`. Where people go before and after signing in is in pooch_signin's settings.

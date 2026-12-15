@@ -227,6 +227,38 @@ final class ActionsTest extends TestCase
 		self::assertNull($c->signinUserId());
 	}
 
+	/** Opens an emailed link and confirms it, with the core's accounts_by_email on. */
+	private function confirmByEmail(string $url): FakeController
+	{
+		$c = $this->open($url);
+		$c->config['signin']['accounts_by_email'] = true;
+		self::assertSame('redirect /home', $this->visit($c, 'confirm', []));
+		return $c;
+	}
+
+	public function testWithAccountsByEmailALinkOpensTheAccountWithThatAddress(): void
+	{
+		if (!method_exists(Identities::class, 'usersOwningEmail')) {
+			self::markTestSkipped('accounts_by_email needs pooch_signin 0.2.');
+		}
+		$this->google('g-sam', 'Sam@Example.com');
+		$sam = $this->controller()->signinUserId();
+		$this->newBrowser();
+		self::assertSame($sam, $this->confirmByEmail($this->link('sam@example.com'))->signinUserId(), 'straight in, with no offer');
+		self::assertSame($sam, $this->identities->userFor('passwordless', 'sam@example.com'));
+
+		$this->newBrowser();
+		self::assertNotSame($sam, $this->confirmByEmail($this->link('new@example.com'))->signinUserId());
+		self::assertSame(2, $this->users());
+
+		// Someone from before, as the migration leaves them
+		$pat = (int) $this->db->insert('users', ['email' => 'Pat@Example.com']);
+		$this->db->rawQuery("INSERT INTO signin_identities (user_id, method, subject, email, email_verified, created_at) VALUES (?, 'passwordless', 'pat@example.com', 'pat@example.com', 1, NOW())", [$pat]);
+		$this->newBrowser();
+		self::assertSame($pat, $this->confirmByEmail($this->link('PAT@example.com'))->signinUserId());
+		self::assertSame(3, $this->users());
+	}
+
 	public function testMistypedEmailIsShownAgain(): void
 	{
 		$c = $this->controller();

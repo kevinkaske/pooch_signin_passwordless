@@ -3,7 +3,7 @@
 What changed in each release of pooch_signin_passwordless, named pooch_passwordless before 0.2.1.
 
 ## Unreleased
-Nothing yet.
+- The README covers using email links with pooch_signin 0.2's `accounts_by_email` setting. No code changes.
 
 ## [0.2.1] - 2026-12-15
 The package is now `kevinkaske/pooch_signin_passwordless`, to match other pooch_signin methods. No code changes: the
