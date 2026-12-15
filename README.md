@@ -1,5 +1,7 @@
 # pooch_signin_passwordless
 
+[Pooch Sign-in website](https://kevinkaske.github.io/pooch_signin/)
+
 > **This was `kevinkaske/pooch_passwordless` until 0.2.1.** Only the package's name changed. To switch:
 > `composer remove kevinkaske/pooch_passwordless`, then `composer require kevinkaske/pooch_signin_passwordless`.
 
